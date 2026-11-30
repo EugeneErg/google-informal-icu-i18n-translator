@@ -54,7 +54,8 @@ understood both ways (`iw` = `he`, `jw` = `jv`, `in` = `id`).
 
 `GoogleInformalTranslator` implements `BatchTranslatorInterface`: the translator sends all texts of a message
 in one call. They are joined with numbered separators into requests of at most `maxBatchLength` characters.
-If Google damages or reorders a separator, that request falls back to one request per text, so a batch never
+Texts are sent in a POST form body (Google rejects URLs longer than about 16 KB, which is only ~3 000
+Cyrillic characters). If Google damages or reorders a separator, that request falls back to one request per text, so a batch never
 mixes up translations.
 
 ## Development

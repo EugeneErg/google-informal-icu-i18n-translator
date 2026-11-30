@@ -3,11 +3,8 @@ includes:
   # Включение самых свежих и строгих правил, которые еще не вошли в основной релиз
   - phar://phpstan.phar/conf/bleedingEdge.neon
 
-  # Подключение популярных расширений (раскомментируйте нужные после их установки)
-  # - vendor/phpstan/phpstan-strict-rules/rules.neon
-  # - vendor/phpstan/phpstan-phpunit/extension.neon
-  # - vendor/phpstan/phpstan-symfony/extension.neon
-  # - vendor/phpstan/phpstan-doctrine/extension.neon
+  # phpstan-strict-rules, phpstan-phpunit и phpstan-deprecation-rules подключаются
+  # автоматически через phpstan/extension-installer
 
 parameters:
   # Максимальный уровень строгости (0-9)

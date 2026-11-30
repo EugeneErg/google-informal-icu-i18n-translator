@@ -65,9 +65,10 @@ readonly class Client
             'sl' => $sourceLanguage ?? 'auto',
             'tl' => $targetLanguage,
             'dt' => array_column($types, 'value'),
-            'q' => $text,
         ]);
-        $result = $this->sendRequest($uri);
+        // the text goes in a POST body: Google rejects URLs longer than about 16 KB
+        // (roughly 3 000 Cyrillic characters), a form body takes far more
+        $result = $this->sendRequest($uri, $this->httpBuildQuery(['q' => $text]));
 
         return new GoogleTranslateResponse(
             additional: self::makeAdditional($result, [0, 2, 5, 6, 7, 8]),
@@ -171,10 +172,15 @@ readonly class Client
     /**
      * @return mixed[]
      */
-    private function sendRequest(string $uri): array
+    private function sendRequest(string $uri, string|null $form = null): array
     {
         try {
-            $response = $this->psrClient->sendRequest(method: 'GET', uri: $uri, headers: ['Accept' => 'application/json']);
+            $response = $form === null
+                ? $this->psrClient->sendRequest(method: 'GET', uri: $uri, headers: ['Accept' => 'application/json'])
+                : $this->psrClient->sendRequest(method: 'POST', uri: $uri, body: $form, headers: [
+                    'Accept' => 'application/json',
+                    'Content-Type' => 'application/x-www-form-urlencoded; charset=UTF-8',
+                ]);
         } catch (NetworkExceptionInterface $exception) {
             throw new NetworkException($exception->getMessage(), previous: $exception);
         } catch (RequestExceptionInterface $exception) {

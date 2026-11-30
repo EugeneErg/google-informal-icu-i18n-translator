@@ -22,29 +22,14 @@ use Psr\Http\Message\StreamInterface;
 #[AllowMockObjectsWithoutExpectations]
 final class PsrClientTest extends TestCase
 {
-    /**
-     * @phpstan-ignore property.uninitialized
-     */
     private ClientInterface&MockObject $httpClient;
 
-    /**
-     * @phpstan-ignore property.uninitialized
-     */
     private RequestFactoryInterface&MockObject $requestFactory;
 
-    /**
-     * @phpstan-ignore property.uninitialized
-     */
     private StreamFactoryInterface&MockObject $streamFactory;
 
-    /**
-     * @phpstan-ignore property.uninitialized
-     */
     private RequestInterface&MockObject $request;
 
-    /**
-     * @phpstan-ignore property.uninitialized
-     */
     private PsrClient $psrClient;
 
     protected function setUp(): void
@@ -64,7 +49,7 @@ final class PsrClientTest extends TestCase
     #[Test]
     public function sendRequestCreatesAndSendsGetRequest(): void
     {
-        $response = $this->createStub(ResponseInterface::class);
+        $response = self::createStub(ResponseInterface::class);
 
         $this->requestFactory
             ->expects($this->once())
@@ -88,7 +73,7 @@ final class PsrClientTest extends TestCase
     #[Test]
     public function sendRequestAddsNonNullHeaders(): void
     {
-        $response = $this->createStub(ResponseInterface::class);
+        $response = self::createStub(ResponseInterface::class);
 
         $this->requestFactory->method('createRequest')->willReturn($this->request);
         $this->httpClient->method('sendRequest')->willReturn($response);
@@ -115,7 +100,7 @@ final class PsrClientTest extends TestCase
     #[Test]
     public function sendRequestSkipsNullHeaders(): void
     {
-        $response = $this->createStub(ResponseInterface::class);
+        $response = self::createStub(ResponseInterface::class);
 
         $this->requestFactory->method('createRequest')->willReturn($this->request);
         $this->httpClient->method('sendRequest')->willReturn($response);
@@ -132,8 +117,8 @@ final class PsrClientTest extends TestCase
     #[Test]
     public function sendRequestAttachesBodyWhenProvided(): void
     {
-        $response = $this->createStub(ResponseInterface::class);
-        $stream = $this->createStub(StreamInterface::class);
+        $response = self::createStub(ResponseInterface::class);
+        $stream = self::createStub(StreamInterface::class);
         $requestWithBody = $this->createMock(RequestInterface::class);
         $requestWithBody->method('withHeader')->willReturn($requestWithBody);
 
@@ -164,7 +149,7 @@ final class PsrClientTest extends TestCase
     #[Test]
     public function sendRequestDoesNotAttachBodyWhenNull(): void
     {
-        $response = $this->createStub(ResponseInterface::class);
+        $response = self::createStub(ResponseInterface::class);
 
         $this->requestFactory->method('createRequest')->willReturn($this->request);
         $this->request->method('withHeader')->willReturn($this->request);

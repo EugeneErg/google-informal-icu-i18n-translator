@@ -30,14 +30,8 @@ use Tests\Client\Stubs\FakeRequest;
 #[AllowMockObjectsWithoutExpectations]
 final class ClientTest extends TestCase
 {
-    /**
-     * @phpstan-ignore property.uninitialized
-     */
     private ClientInterface&MockObject $psrClient;
 
-    /**
-     * @phpstan-ignore property.uninitialized
-     */
     private Client $client;
 
     protected function setUp(): void
@@ -61,7 +55,7 @@ final class ClientTest extends TestCase
             null,
             'en',
         ]);
-        $this->expectGetRequest('{translate_a/single}', $this->mockResponse($body));
+        $this->expectRequest('POST', '{translate_a/single}', $this->mockResponse($body));
 
         $result = $this->client->single('Hello', 'ru', [GoogleTranslateType::Translation], 'en');
 
@@ -76,7 +70,7 @@ final class ClientTest extends TestCase
     public function singleWithNoTranslatesReturnsNull(): void
     {
         $body = self::encode([null, null, 'en']);
-        $this->expectGetRequest('{translate_a/single}', $this->mockResponse($body));
+        $this->expectRequest('POST', '{translate_a/single}', $this->mockResponse($body));
 
         $result = $this->client->single('Hello', 'ru');
 
@@ -96,7 +90,7 @@ final class ClientTest extends TestCase
             null,
             ['<b>Hello</b>', 'Hello'],
         ]);
-        $this->expectGetRequest('{translate_a/single}', $this->mockResponse($body));
+        $this->expectRequest('POST', '{translate_a/single}', $this->mockResponse($body));
 
         $result = $this->client->single('Hello', 'ru');
 
@@ -119,7 +113,7 @@ final class ClientTest extends TestCase
             null,
             [['en'], null, [0.98], ['en']],
         ]);
-        $this->expectGetRequest('{translate_a/single}', $this->mockResponse($body));
+        $this->expectRequest('POST', '{translate_a/single}', $this->mockResponse($body));
 
         $result = $this->client->single('Hello', 'ru');
 
@@ -129,7 +123,7 @@ final class ClientTest extends TestCase
     }
 
     #[Test]
-    public function singleBuildsCorrectUri(): void
+    public function singlePostsTheTextAsAForm(): void
     {
         $body = self::encode([[['Привет', 'Hello']]]);
 
@@ -137,19 +131,24 @@ final class ClientTest extends TestCase
             ->expects($this->once())
             ->method('sendRequest')
             ->with(
-                'GET',
-                $this->callback(function (string $uri): bool {
+                'POST',
+                self::callback(function (string $uri): bool {
                     $this->assertStringContainsString('sl=en', $uri);
                     $this->assertStringContainsString('tl=ru', $uri);
-                    $this->assertStringContainsString('q=Hello', $uri);
                     $this->assertStringContainsString('dt=t', $uri);
+                    $this->assertStringNotContainsString('q=', $uri, 'long texts do not fit in a URL');
 
                     return true;
                 }),
+                'q=Hello+%26+%D0%BF%D0%BE%D0%BA%D0%B0',
+                [
+                    'Accept' => 'application/json',
+                    'Content-Type' => 'application/x-www-form-urlencoded; charset=UTF-8',
+                ],
             )
             ->willReturn($this->mockResponse($body));
 
-        $this->client->single('Hello', 'ru', [GoogleTranslateType::Translation], 'en');
+        $this->client->single('Hello & пока', 'ru', [GoogleTranslateType::Translation], 'en');
     }
 
     #[Test]
@@ -160,7 +159,7 @@ final class ClientTest extends TestCase
         $this->psrClient
             ->expects($this->once())
             ->method('sendRequest')
-            ->with('GET', $this->stringContains('sl=auto'))
+            ->with('POST', self::stringContains('sl=auto'))
             ->willReturn($this->mockResponse($body));
 
         $this->client->single('Hello', 'ru');
@@ -182,7 +181,7 @@ final class ClientTest extends TestCase
                 [[['abc123', 'model.bin']]],
             ]],
         ]);
-        $this->expectGetRequest('{translate_a/single}', $this->mockResponse($body));
+        $this->expectRequest('POST', '{translate_a/single}', $this->mockResponse($body));
 
         $result = $this->client->single('Hello', 'ru');
 
@@ -203,7 +202,7 @@ final class ClientTest extends TestCase
             'sl' => ['en' => 'English', 'fr' => 'French'],
             'tl' => ['en' => 'English', 'ru' => 'Russian'],
         ]);
-        $this->expectGetRequest('{translate_a/l}', $this->mockResponse($body));
+        $this->expectRequest('GET', '{translate_a/l}', $this->mockResponse($body));
 
         $result = $this->client->getSupportedLanguages();
 
@@ -227,7 +226,7 @@ final class ClientTest extends TestCase
             'sl' => ['auto' => 'Detect language', 'en' => 'English'],
             'tl' => ['en' => 'English'],
         ]);
-        $this->expectGetRequest('{translate_a/l}', $this->mockResponse($body));
+        $this->expectRequest('GET', '{translate_a/l}', $this->mockResponse($body));
 
         $result = $this->client->getSupportedLanguages();
 
@@ -239,7 +238,7 @@ final class ClientTest extends TestCase
     #[Test]
     public function throwsNetworkExceptionOn5xx(): void
     {
-        $this->expectGetRequest('{.}', $this->mockResponse('Server Error', 500, 'Internal Server Error'));
+        $this->expectRequest('POST', '{.}', $this->mockResponse('Server Error', 500, 'Internal Server Error'));
         $this->expectException(NetworkException::class);
 
         $this->client->single('Hello', 'ru');
@@ -248,7 +247,7 @@ final class ClientTest extends TestCase
     #[Test]
     public function throwsClientExceptionOn4xx(): void
     {
-        $this->expectGetRequest('{.}', $this->mockResponse('Bad Request', 400, 'Bad Request'));
+        $this->expectRequest('POST', '{.}', $this->mockResponse('Bad Request', 400, 'Bad Request'));
         $this->expectException(ClientException::class);
 
         $this->client->single('Hello', 'ru');
@@ -257,7 +256,7 @@ final class ClientTest extends TestCase
     #[Test]
     public function throwsResponseJsonExceptionOnInvalidJson(): void
     {
-        $this->expectGetRequest('{.}', $this->mockResponse('not json'));
+        $this->expectRequest('POST', '{.}', $this->mockResponse('not json'));
         $this->expectException(ResponseJsonException::class);
 
         $this->client->single('Hello', 'ru');
@@ -267,7 +266,7 @@ final class ClientTest extends TestCase
     public function throwsNetworkExceptionOnValidJson5xx(): void
     {
         $body = self::encode(['error' => 'Internal Server Error']);
-        $this->expectGetRequest('{.}', $this->mockResponse($body, 500, 'Internal Server Error'));
+        $this->expectRequest('POST', '{.}', $this->mockResponse($body, 500, 'Internal Server Error'));
         $this->expectException(NetworkException::class);
 
         $this->client->single('Hello', 'ru');
@@ -277,7 +276,7 @@ final class ClientTest extends TestCase
     public function throwsClientExceptionOnValidJson4xx(): void
     {
         $body = self::encode(['error' => 'Bad Request']);
-        $this->expectGetRequest('{.}', $this->mockResponse($body, 400, 'Bad Request'));
+        $this->expectRequest('POST', '{.}', $this->mockResponse($body, 400, 'Bad Request'));
         $this->expectException(ClientException::class);
 
         $this->client->single('Hello', 'ru');
@@ -342,10 +341,10 @@ final class ClientTest extends TestCase
 
     private function mockResponse(string $body, int $statusCode = 200, string $reasonPhrase = 'OK'): ResponseInterface
     {
-        $stream = $this->createStub(StreamInterface::class);
+        $stream = self::createStub(StreamInterface::class);
         $stream->method('getContents')->willReturn($body);
 
-        $response = $this->createStub(ResponseInterface::class);
+        $response = self::createStub(ResponseInterface::class);
         $response->method('getBody')->willReturn($stream);
         $response->method('getStatusCode')->willReturn($statusCode);
         $response->method('getReasonPhrase')->willReturn($reasonPhrase);
@@ -353,12 +352,12 @@ final class ClientTest extends TestCase
         return $response;
     }
 
-    private function expectGetRequest(string $uriPattern, ResponseInterface $response): void
+    private function expectRequest(string $method, string $uriPattern, ResponseInterface $response): void
     {
         $this->psrClient
             ->expects($this->once())
             ->method('sendRequest')
-            ->with('GET', $this->matchesRegularExpression($uriPattern))
+            ->with($method, self::matchesRegularExpression($uriPattern))
             ->willReturn($response);
     }
 }

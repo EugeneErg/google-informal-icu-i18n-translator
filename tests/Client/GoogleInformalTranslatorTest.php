@@ -24,24 +24,12 @@ use Psr\SimpleCache\CacheInterface;
 #[AllowMockObjectsWithoutExpectations]
 final class GoogleInformalTranslatorTest extends TestCase
 {
-    /**
-     * @phpstan-ignore property.uninitialized
-     */
     private Client&MockObject $client;
 
-    /**
-     * @phpstan-ignore property.uninitialized
-     */
     private Parser&MockObject $parser;
 
-    /**
-     * @phpstan-ignore property.uninitialized
-     */
     private CacheInterface&MockObject $cache;
 
-    /**
-     * @phpstan-ignore property.uninitialized
-     */
     private GoogleInformalTranslator $translator;
 
     protected function setUp(): void
@@ -107,7 +95,7 @@ final class GoogleInformalTranslatorTest extends TestCase
     }
 
     #[Test]
-    public function translateExtractsLanguageFromLocale(): void
+    public function translateTakesTheLanguageOfTheLocale(): void
     {
         $this->parser->method('quote')->willReturnArgument(0);
 
@@ -115,10 +103,10 @@ final class GoogleInformalTranslatorTest extends TestCase
             ->expects($this->once())
             ->method('single')
             ->with(
-                text: $this->anything(),
-                targetLanguage: 'RU',
-                types: $this->anything(),
-                sourceLanguage: 'EN',
+                self::anything(),
+                'ru',
+                self::anything(),
+                'en',
             )
             ->willReturn($this->makeResponse('Привет'));
 
@@ -134,10 +122,10 @@ final class GoogleInformalTranslatorTest extends TestCase
             ->expects($this->once())
             ->method('single')
             ->with(
-                text: $this->anything(),
-                targetLanguage: 'ru',
-                types: $this->anything(),
-                sourceLanguage: 'en',
+                self::anything(),
+                'ru',
+                self::anything(),
+                'en',
             )
             ->willReturn($this->makeResponse('Привет'));
 
@@ -262,7 +250,7 @@ final class GoogleInformalTranslatorTest extends TestCase
         $this->client
             ->expects($this->once())
             ->method('single')
-            ->with(text: 'Hello')
+            ->with('Hello')
             ->willReturn($this->makeResponse('Привет'));
 
         $this->translator->translate(['Hello'], 'en_EN', 'ru_RU');
@@ -276,7 +264,7 @@ final class GoogleInformalTranslatorTest extends TestCase
         $this->client
             ->expects($this->once())
             ->method('single')
-            ->with(text: '{{_42_}}')
+            ->with('{{_42_}}')
             ->willReturn($this->makeResponse('{{_42_}}'));
 
         $result = $this->translator->translate([new Variable(42)], 'en_EN', 'ru_RU');

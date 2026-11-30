@@ -30,14 +30,8 @@ use Tests\Client\Stubs\FakeRequest;
 #[AllowMockObjectsWithoutExpectations]
 final class ClientTest extends TestCase
 {
-    /**
-     * @phpstan-ignore property.uninitialized
-     */
     private ClientInterface&MockObject $psrClient;
 
-    /**
-     * @phpstan-ignore property.uninitialized
-     */
     private Client $client;
 
     protected function setUp(): void
@@ -138,7 +132,7 @@ final class ClientTest extends TestCase
             ->method('sendRequest')
             ->with(
                 'GET',
-                $this->callback(function (string $uri): bool {
+                self::callback(function (string $uri): bool {
                     $this->assertStringContainsString('sl=en', $uri);
                     $this->assertStringContainsString('tl=ru', $uri);
                     $this->assertStringContainsString('q=Hello', $uri);
@@ -160,7 +154,7 @@ final class ClientTest extends TestCase
         $this->psrClient
             ->expects($this->once())
             ->method('sendRequest')
-            ->with('GET', $this->stringContains('sl=auto'))
+            ->with('GET', self::stringContains('sl=auto'))
             ->willReturn($this->mockResponse($body));
 
         $this->client->single('Hello', 'ru');
@@ -342,10 +336,10 @@ final class ClientTest extends TestCase
 
     private function mockResponse(string $body, int $statusCode = 200, string $reasonPhrase = 'OK'): ResponseInterface
     {
-        $stream = $this->createStub(StreamInterface::class);
+        $stream = self::createStub(StreamInterface::class);
         $stream->method('getContents')->willReturn($body);
 
-        $response = $this->createStub(ResponseInterface::class);
+        $response = self::createStub(ResponseInterface::class);
         $response->method('getBody')->willReturn($stream);
         $response->method('getStatusCode')->willReturn($statusCode);
         $response->method('getReasonPhrase')->willReturn($reasonPhrase);
@@ -358,7 +352,7 @@ final class ClientTest extends TestCase
         $this->psrClient
             ->expects($this->once())
             ->method('sendRequest')
-            ->with('GET', $this->matchesRegularExpression($uriPattern))
+            ->with('GET', self::matchesRegularExpression($uriPattern))
             ->willReturn($response);
     }
 }

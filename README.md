@@ -13,7 +13,7 @@ backed by the free (informal) Google Translate endpoint. The translator hands th
 composer require eugene-erg/google-informal-icu-i18n-translate
 ```
 
-Requires PHP 8.2+, `ext-intl` and `eugene-erg/icu-i18n-translator` ^2.0.
+Requires PHP 8.2+, `ext-intl` and `eugene-erg/icu-i18n-translator` 2.x, 3.x or 4.x.
 
 ## Usage
 

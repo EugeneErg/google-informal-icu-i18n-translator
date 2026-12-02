@@ -1,5 +1,5 @@
 {
-  "name": "eugene-erg/google-informal-icu-i18n-translate",
+  "name": "eugene-erg/google-informal-icu-i18n-translator",
   "description": "Text translation using multiple neural network APIs",
   "type": "library",
   "license": "MIT",

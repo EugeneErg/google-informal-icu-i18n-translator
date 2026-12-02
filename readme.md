@@ -45,7 +45,7 @@ You also need a PSR-18 compatible HTTP client installed (e.g. Guzzle, Symfony Ht
 ## Installation
 
 ```bash
-composer require eugene-erg/google-informal-icu-i18n-translate
+composer require eugene-erg/google-informal-icu-i18n-translator
 ```
 
 Then install a PSR-18 HTTP client. Any of the following will work:

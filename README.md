@@ -15,6 +15,9 @@ composer require eugene-erg/google-informal-icu-i18n-translator
 
 Requires PHP 8.2+, `ext-intl` and `eugene-erg/icu-i18n-translator` 2.x, 3.x or 4.x.
 
+Then a PSR-18 HTTP client with PSR-17 factories, for example `guzzlehttp/guzzle` with `guzzlehttp/psr7`, or
+`symfony/http-client` with `nyholm/psr7`.
+
 Up to 2.x the package was named `eugene-erg/google-informal-icu-i18n-translate`, unlike its repository; from 3.0 it
 is `eugene-erg/google-informal-icu-i18n-translator`. The code is the same: replace the name in `composer.json`.
 
@@ -38,6 +41,50 @@ $google->translate(['Hello, ', new Variable(0)], 'en', 'ru'); // ['Привет,
 ```
 
 Pass it to the translator as a provider (alone or inside a `ProviderChain`).
+
+`translateWithDetect()` lets Google detect the source language and returns it with the translation;
+`canTranslate($to, $from)` says whether Google supports the languages. The list of languages is asked once and
+cached for a day in the PSR-16 cache (key `GoogleInformalTranslator:getSupportedLanguages`).
+
+## The client
+
+`Client` is the endpoint itself, for what the translator does not need: alternative translations, the
+dictionary, romanization.
+
+```php
+use EugeneErg\GoogleInformalIcuI18nTranslator\Client\ValueObjects\GoogleTranslateType;
+
+$response = $client->single(
+    text: 'Hello',
+    targetLanguage: 'ru',
+    types: [GoogleTranslateType::Translation, GoogleTranslateType::Dictionary],
+    sourceLanguage: 'en', // null: detect
+);
+
+$response->translates[0]->translatedText; // 'Привет'
+$response->detectedSourceLanguage;        // 'en'
+$response->dictionary;                    // null unless asked for
+
+$client->getSupportedLanguages()->languages; // code => Language(name, source, target)
+```
+
+`GoogleTranslateType` chooses what Google returns: `Translation` (`t`), `AlternativeTranslations` (`at`),
+`Romanization` (`rm`), `Dictionary` (`bd`), `QualityCheck` (`qc`), `Examples` (`ex`), `Synonyms` (`ss`),
+`RelatedWords` (`rw`), `Morphology` (`md`); fields of the types not asked for are `null`.
+
+The second argument of `Client` is the base URL (`https://translate.googleapis.com`), for a proxy or a test
+server. The transport is `ClientInterface::sendRequest($method, $uri, $body, $headers)`: `PsrClient` implements it
+over PSR-18, and a decorator of it adds logging, retries or authentication.
+
+Errors are under `EugeneErg\GoogleInformalIcuI18nTranslator\Client\Exceptions`, all extending `Exception`
+(a `RuntimeException`):
+
+| Exception | When |
+|---|---|
+| `ClientException` | a 4xx response or another PSR-18 error |
+| `NetworkException` (a `ClientException`) | a 5xx response or a PSR-18 network error |
+| `TimeoutException` (a `ClientException`) | a PSR-18 request error: timeout or abort |
+| `ResponseJsonException` | a 2xx response whose body is not JSON |
 
 ## Locales
 

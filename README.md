@@ -10,10 +10,13 @@ backed by the free (informal) Google Translate endpoint. The translator hands th
 ## Installation
 
 ```bash
-composer require eugene-erg/google-informal-icu-i18n-translate
+composer require eugene-erg/google-informal-icu-i18n-translator
 ```
 
 Requires PHP 8.2+, `ext-intl` and `eugene-erg/icu-i18n-translator` 2.x, 3.x or 4.x.
+
+Up to 2.x the package was named `eugene-erg/google-informal-icu-i18n-translate`, unlike its repository; from 3.0 it
+is `eugene-erg/google-informal-icu-i18n-translator`. The code is the same: replace the name in `composer.json`.
 
 ## Usage
 

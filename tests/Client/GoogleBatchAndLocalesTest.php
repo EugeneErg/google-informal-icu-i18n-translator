@@ -155,7 +155,7 @@ final class GoogleBatchAndLocalesTest extends TestCase
         Closure|null $google = null,
         string|null $detected = 'en',
         array $languages = [],
-        int $maxBatchLength = 4000,
+        int $maxBatchLength = 30000,
     ): GoogleInformalTranslator {
         $google ??= static fn (string $text): array => [self::upper($text)];
         $client = self::createStub(Client::class);

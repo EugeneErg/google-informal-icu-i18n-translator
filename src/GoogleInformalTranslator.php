@@ -37,14 +37,15 @@ readonly class GoogleInformalTranslator implements BatchTranslatorInterface
     private const SEPARATOR = "\n{{_s%d_}}\n";
 
     /**
-     * @param int<1, max> $maxBatchLength longest text (in characters) sent in one batch request;
-     *                                    the request goes in the URL, so it is kept well below URL limits
+     * @param int<1, max> $maxBatchLength longest text (in characters) sent in one batch request; it goes in the
+     *                                    body of a POST, and Google keeps every separator of 30 000 characters
+     *                                    (a 60 000 one lost a separator, and its texts are asked again one by one)
      */
     public function __construct(
         private Client $client,
         private Parser $parser,
         private CacheInterface $cache,
-        private int $maxBatchLength = 4000,
+        private int $maxBatchLength = 30000,
     ) {
     }
 

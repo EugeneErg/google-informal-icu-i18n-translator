@@ -34,7 +34,7 @@ $google = new GoogleInformalTranslator(
     client: new Client(new PsrClient($httpClient, $requestFactory, $streamFactory), 'https://translate.googleapis.com'),
     parser: new Parser(),
     cache: $psr16Cache,          // caches the list of supported languages
-    maxBatchLength: 4000,        // optional, characters per batch request
+    maxBatchLength: 30000,       // optional, characters per batch request
 );
 
 $google->translate(['Hello, ', new Variable(0)], 'en', 'ru'); // ['Привет, ', Variable(0)]
@@ -106,7 +106,8 @@ understood both ways (`iw` = `he`, `jw` = `jv`, `in` = `id`).
 in one call. They are joined with numbered separators into requests of at most `maxBatchLength` characters.
 Texts are sent in a POST form body (Google rejects URLs longer than about 16 KB, which is only ~3 000
 Cyrillic characters). If Google damages or reorders a separator, that request falls back to one request per text, so a batch never
-mixes up translations.
+mixes up translations. The default, 30 000 characters, is the largest Google was seen to keep whole: at 60 000 it
+lost a separator, and the fallback would ask hundreds of requests instead of one.
 
 ## Development
 

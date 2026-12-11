@@ -84,6 +84,7 @@ Errors are under `EugeneErg\GoogleInformalIcuI18nTranslator\Client\Exceptions`, 
 | `ClientException` | a 4xx response or another PSR-18 error |
 | `NetworkException` (a `ClientException`) | a 5xx response or a PSR-18 network error |
 | `TimeoutException` (a `ClientException`) | a PSR-18 request error: timeout or abort |
+| `RefusedException` (a `ClientException`) | a redirect instead of an answer — to google.com/sorry, a captcha: too many requests from the address, or an address of a data centre (GitHub's runners); its message says what to do |
 | `ResponseJsonException` | a 2xx response whose body is not JSON |
 
 ## Locales

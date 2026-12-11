@@ -6,6 +6,7 @@ namespace EugeneErg\GoogleInformalIcuI18nTranslator\Client;
 
 use EugeneErg\GoogleInformalIcuI18nTranslator\Client\Exceptions\ClientException;
 use EugeneErg\GoogleInformalIcuI18nTranslator\Client\Exceptions\NetworkException;
+use EugeneErg\GoogleInformalIcuI18nTranslator\Client\Exceptions\RefusedException;
 use EugeneErg\GoogleInformalIcuI18nTranslator\Client\Exceptions\ResponseJsonException;
 use EugeneErg\GoogleInformalIcuI18nTranslator\Client\Exceptions\TimeoutException;
 use EugeneErg\GoogleInformalIcuI18nTranslator\Client\ValueObjects\Confidence;
@@ -191,6 +192,11 @@ readonly class Client
 
         $content = $response->getBody()->getContents();
         $statusCode = $response->getStatusCode();
+
+        // a PSR-18 client does not follow redirects: Google's refusal is one
+        if ($statusCode >= 300 && $statusCode < 400) {
+            throw RefusedException::redirectedTo($response->getHeaderLine('Location'));
+        }
 
         try {
             $decoded = json_decode($content, true, flags: JSON_THROW_ON_ERROR);

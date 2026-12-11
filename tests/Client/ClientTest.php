@@ -8,6 +8,7 @@ use EugeneErg\GoogleInformalIcuI18nTranslator\Client\Client;
 use EugeneErg\GoogleInformalIcuI18nTranslator\Client\ClientInterface;
 use EugeneErg\GoogleInformalIcuI18nTranslator\Client\Exceptions\ClientException;
 use EugeneErg\GoogleInformalIcuI18nTranslator\Client\Exceptions\NetworkException;
+use EugeneErg\GoogleInformalIcuI18nTranslator\Client\Exceptions\RefusedException;
 use EugeneErg\GoogleInformalIcuI18nTranslator\Client\Exceptions\ResponseJsonException;
 use EugeneErg\GoogleInformalIcuI18nTranslator\Client\Exceptions\TimeoutException;
 use EugeneErg\GoogleInformalIcuI18nTranslator\Client\ValueObjects\GoogleTranslateType;
@@ -263,6 +264,34 @@ final class ClientTest extends TestCase
     }
 
     #[Test]
+    public function saysGoogleRefusedWhenItRedirectsToItsCaptcha(): void
+    {
+        $this->expectRequest('POST', '{.}', $this->mockResponse('', 302, 'Found', 'https://www.google.com/sorry/index?continue=x'));
+        $this->expectException(RefusedException::class);
+        $this->expectExceptionMessage('Google refused the request: it asks for a captcha (google.com/sorry)');
+
+        $this->client->single('Hello', 'ru');
+    }
+
+    #[Test]
+    public function namesAnyOtherRedirect(): void
+    {
+        $this->expectRequest('POST', '{.}', $this->mockResponse('', 301, 'Moved', 'https://example.com/elsewhere'));
+        $this->expectExceptionObject(RefusedException::redirectedTo('https://example.com/elsewhere'));
+
+        $this->client->single('Hello', 'ru');
+    }
+
+    #[Test]
+    public function aRedirectWithoutWhereStillSaysSo(): void
+    {
+        $this->expectRequest('POST', '{.}', $this->mockResponse('', 307, 'Temporary Redirect'));
+        $this->expectExceptionMessage('Google answered with a redirect instead of a translation.');
+
+        $this->client->single('Hello', 'ru');
+    }
+
+    #[Test]
     public function throwsNetworkExceptionOnValidJson5xx(): void
     {
         $body = self::encode(['error' => 'Internal Server Error']);
@@ -339,7 +368,7 @@ final class ClientTest extends TestCase
 
     // --- helpers ---
 
-    private function mockResponse(string $body, int $statusCode = 200, string $reasonPhrase = 'OK'): ResponseInterface
+    private function mockResponse(string $body, int $statusCode = 200, string $reasonPhrase = 'OK', string $location = ''): ResponseInterface
     {
         $stream = self::createStub(StreamInterface::class);
         $stream->method('getContents')->willReturn($body);
@@ -348,6 +377,7 @@ final class ClientTest extends TestCase
         $response->method('getBody')->willReturn($stream);
         $response->method('getStatusCode')->willReturn($statusCode);
         $response->method('getReasonPhrase')->willReturn($reasonPhrase);
+        $response->method('getHeaderLine')->willReturn($location);
 
         return $response;
     }

@@ -10,6 +10,8 @@ use EugeneErg\GoogleInformalIcuI18nTranslator\Client\ValueObjects\Language;
 use EugeneErg\GoogleInformalIcuI18nTranslator\Client\ValueObjects\SupportedLanguagesResponse;
 use EugeneErg\GoogleInformalIcuI18nTranslator\Client\ValueObjects\Translate;
 use EugeneErg\GoogleInformalIcuI18nTranslator\GoogleInformalTranslator;
+use EugeneErg\IcuI18nTranslator\DataTransferObjects\SourceText;
+use EugeneErg\IcuI18nTranslator\DataTransferObjects\TranslationRequest;
 use EugeneErg\IcuI18nTranslator\DataTransferObjects\Variable;
 use EugeneErg\ICUMessageFormatParser\Parser;
 use PHPUnit\Framework\Attributes\AllowMockObjectsWithoutExpectations;
@@ -45,6 +47,14 @@ final class GoogleInformalTranslatorTest extends TestCase
         );
     }
 
+    /**
+     * @param list<list<string|Variable>> $patterns
+     */
+    private static function request(array $patterns, string|null $fromLocale, string $toLocale): TranslationRequest
+    {
+        return new TranslationRequest(array_map(static fn (array $pattern): SourceText => new SourceText($pattern), $patterns), $toLocale, $fromLocale);
+    }
+
     // --- translate() ---
 
     #[Test]
@@ -57,7 +67,7 @@ final class GoogleInformalTranslatorTest extends TestCase
             ->method('single')
             ->willReturn($this->makeResponse('Привет'));
 
-        $result = $this->translator->translate(['Hello'], 'en_EN', 'ru_RU');
+        $result = $this->translator->translate(self::request([['Hello']], 'en_EN', 'ru_RU'))->translated[0]->pattern;
 
         $this->assertSame(['Привет'], $result);
     }
@@ -71,7 +81,7 @@ final class GoogleInformalTranslatorTest extends TestCase
             ->method('single')
             ->willReturn($this->makeResponse('Привет {{_0_}} мир'));
 
-        $result = $this->translator->translate(['Hello ', new Variable(0), ' world'], 'en_EN', 'ru_RU');
+        $result = $this->translator->translate(self::request([['Hello ', new Variable(0), ' world']], 'en_EN', 'ru_RU'))->translated[0]->pattern;
 
         $this->assertCount(3, $result);
         $this->assertSame('Привет ', $result[0]);
@@ -89,7 +99,7 @@ final class GoogleInformalTranslatorTest extends TestCase
             ->method('single')
             ->willReturn($this->makeResponse(null));
 
-        $result = $this->translator->translate(['Hello'], 'en_EN', 'ru_RU');
+        $result = $this->translator->translate(self::request([['Hello']], 'en_EN', 'ru_RU'))->translated[0]->pattern;
 
         $this->assertSame([], $result);
     }
@@ -110,7 +120,7 @@ final class GoogleInformalTranslatorTest extends TestCase
             )
             ->willReturn($this->makeResponse('Привет'));
 
-        $this->translator->translate(['Hello'], 'en_EN', 'ru_RU');
+        $this->translator->translate(self::request([['Hello']], 'en_EN', 'ru_RU'));
     }
 
     #[Test]
@@ -129,13 +139,11 @@ final class GoogleInformalTranslatorTest extends TestCase
             )
             ->willReturn($this->makeResponse('Привет'));
 
-        $this->translator->translate(['Hello'], 'en', 'ru');
+        $this->translator->translate(self::request([['Hello']], 'en', 'ru'));
     }
 
-    // --- translateWithDetect() ---
-
     #[Test]
-    public function translateWithDetectReturnsDetectedLocale(): void
+    public function theLanguageIsDetectedWhenNotGiven(): void
     {
         $this->parser->method('quote')->willReturnArgument(0);
 
@@ -143,14 +151,14 @@ final class GoogleInformalTranslatorTest extends TestCase
             ->method('single')
             ->willReturn($this->makeResponse('Привет', 'en'));
 
-        $result = $this->translator->translateWithDetect(['Hello'], 'ru_RU');
+        $result = $this->translator->translate(self::request([['Hello']], null, 'ru_RU'))->translated[0];
 
         $this->assertSame('en', $result->locale);
         $this->assertSame(['Привет'], $result->pattern);
     }
 
     #[Test]
-    public function translateWithDetectReturnsEmptyLocaleWhenNotDetected(): void
+    public function aLanguageThatIsNotDetectedIsNone(): void
     {
         $this->parser->method('quote')->willReturnArgument(0);
 
@@ -158,9 +166,9 @@ final class GoogleInformalTranslatorTest extends TestCase
             ->method('single')
             ->willReturn($this->makeResponse('Привет', null));
 
-        $result = $this->translator->translateWithDetect(['Hello'], 'ru_RU');
+        $result = $this->translator->translate(self::request([['Hello']], null, 'ru_RU'))->translated[0];
 
-        $this->assertSame('', $result->locale);
+        $this->assertNull($result->locale);
     }
 
     // --- canTranslate() ---
@@ -253,7 +261,7 @@ final class GoogleInformalTranslatorTest extends TestCase
             ->with('Hello')
             ->willReturn($this->makeResponse('Привет'));
 
-        $this->translator->translate(['Hello'], 'en_EN', 'ru_RU');
+        $this->translator->translate(self::request([['Hello']], 'en_EN', 'ru_RU'));
     }
 
     #[Test]
@@ -267,7 +275,7 @@ final class GoogleInformalTranslatorTest extends TestCase
             ->with('{{_42_}}')
             ->willReturn($this->makeResponse('{{_42_}}'));
 
-        $result = $this->translator->translate([new Variable(42)], 'en_EN', 'ru_RU');
+        $result = $this->translator->translate(self::request([[new Variable(42)]], 'en_EN', 'ru_RU'))->translated[0]->pattern;
 
         $this->assertInstanceOf(Variable::class, $result[0]);
         $this->assertSame(42, $result[0]->value);

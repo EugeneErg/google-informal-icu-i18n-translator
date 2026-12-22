@@ -6,12 +6,17 @@ namespace Tests;
 
 use Closure;
 use EugeneErg\GoogleInformalIcuI18nTranslator\Client\Client;
+use EugeneErg\GoogleInformalIcuI18nTranslator\Client\Exceptions\RefusedException;
 use EugeneErg\GoogleInformalIcuI18nTranslator\Client\ValueObjects\GoogleTranslateResponse;
 use EugeneErg\GoogleInformalIcuI18nTranslator\Client\ValueObjects\Language;
 use EugeneErg\GoogleInformalIcuI18nTranslator\Client\ValueObjects\SupportedLanguagesResponse;
 use EugeneErg\GoogleInformalIcuI18nTranslator\Client\ValueObjects\Translate;
 use EugeneErg\GoogleInformalIcuI18nTranslator\GoogleInformalTranslator;
+use EugeneErg\IcuI18nTranslator\DataTransferObjects\SourceText;
+use EugeneErg\IcuI18nTranslator\DataTransferObjects\TranslationRequest;
+use EugeneErg\IcuI18nTranslator\DataTransferObjects\TranslationResult;
 use EugeneErg\IcuI18nTranslator\DataTransferObjects\Variable;
+use EugeneErg\IcuI18nTranslator\ValueObjects\Translated;
 use EugeneErg\ICUMessageFormatParser\Parser;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Test;
@@ -36,6 +41,22 @@ final class GoogleBatchAndLocalesTest extends TestCase
     private static function upper(string $text): string
     {
         return (string) preg_replace_callback('/(?:\\{\\{[^}]*\\}\\})|[^{]+|\\{/u', static fn (array $m): string => str_starts_with($m[0], '{{') ? $m[0] : mb_strtoupper($m[0]), $text);
+    }
+
+    /**
+     * @param list<list<string|Variable>> $patterns
+     */
+    private static function request(array $patterns, string|null $fromLocale, string $toLocale): TranslationRequest
+    {
+        return new TranslationRequest(array_map(static fn (array $pattern): SourceText => new SourceText($pattern), $patterns), $toLocale, $fromLocale);
+    }
+
+    /**
+     * @return array<int, list<string|Variable>>
+     */
+    private static function patterns(TranslationResult $result): array
+    {
+        return array_map(static fn (Translated $translated): array => $translated->pattern, $result->translated);
     }
 
     #[DataProvider('provideLocaleToLanguageCases')]
@@ -74,15 +95,15 @@ final class GoogleBatchAndLocalesTest extends TestCase
     {
         $translator = $this->translator(static fn (string $text): array => ['Привет. ', 'Как дела?', null]);
 
-        $this->assertSame(['Привет. Как дела?'], $translator->translate(['Hello. How are you?'], 'en', 'ru'));
+        $this->assertSame([['Привет. Как дела?']], self::patterns($translator->translate(self::request([['Hello. How are you?']], 'en', 'ru'))));
     }
 
     #[Test]
     public function detectedLanguageIsAnIcuLocale(): void
     {
-        $this->assertSame('zh_CN', $this->translator(null, 'zh-CN')->translateWithDetect(['你好'], 'en')->locale);
-        $this->assertSame('he', $this->translator(null, 'iw')->translateWithDetect(['שלום'], 'en')->locale);
-        $this->assertSame('', $this->translator(null, null)->translateWithDetect(['?'], 'en')->locale);
+        $this->assertSame('zh_CN', $this->translator(null, 'zh-CN')->translate(self::request([['你好']], null, 'en'))->translated[0]->locale);
+        $this->assertSame('he', $this->translator(null, 'iw')->translate(self::request([['שלום']], null, 'en'))->translated[0]->locale);
+        $this->assertNull($this->translator(null, null)->translate(self::request([['?']], null, 'en'))->translated[0]->locale);
     }
 
     #[Test]
@@ -98,7 +119,7 @@ final class GoogleBatchAndLocalesTest extends TestCase
     {
         $translator = $this->translator();
 
-        $result = $translator->translateBatch([['Hello'], [new Variable(0), ' items'], ['Bye ', new Variable(0)]], 'en', 'ru');
+        $result = self::patterns($translator->translate(self::request([['Hello'], [new Variable(0), ' items'], ['Bye ', new Variable(0)]], 'en', 'ru')));
 
         $this->assertEquals([['HELLO'], [new Variable(0), ' ITEMS'], ['BYE ', new Variable(0)]], $result);
         $this->assertCount(1, $this->requests);
@@ -112,7 +133,7 @@ final class GoogleBatchAndLocalesTest extends TestCase
     {
         $translator = $this->translator(static fn (string $text): array => [str_replace('{{_s0_}}', '{{_s 0_}}', self::upper($text))]);
 
-        $result = $translator->translateBatch([['Hello'], ['Bye']], 'en', 'ru');
+        $result = self::patterns($translator->translate(self::request([['Hello'], ['Bye']], 'en', 'ru')));
 
         $this->assertSame([['HELLO'], ['BYE']], $result);
         $this->assertCount(3, $this->requests, 'the batch and then each text');
@@ -125,7 +146,7 @@ final class GoogleBatchAndLocalesTest extends TestCase
             ? "C\n{{_s1_}}\nB\n{{_s0_}}\nA"
             : self::upper($text)]);
 
-        $this->assertSame([['A'], ['B'], ['C']], $translator->translateBatch([['a'], ['b'], ['c']], 'en', 'ru'));
+        $this->assertSame([['A'], ['B'], ['C']], self::patterns($translator->translate(self::request([['a'], ['b'], ['c']], 'en', 'ru'))));
     }
 
     #[Test]
@@ -133,7 +154,7 @@ final class GoogleBatchAndLocalesTest extends TestCase
     {
         $translator = $this->translator(maxBatchLength: 50); // the first two texts fit, the third does not
 
-        $result = $translator->translateBatch([['first text'], ['second text'], ['third text']], 'en', 'ru');
+        $result = self::patterns($translator->translate(self::request([['first text'], ['second text'], ['third text']], 'en', 'ru')));
 
         $this->assertSame([['FIRST TEXT'], ['SECOND TEXT'], ['THIRD TEXT']], $result);
         $this->assertCount(2, $this->requests);
@@ -142,8 +163,37 @@ final class GoogleBatchAndLocalesTest extends TestCase
     #[Test]
     public function singleTextBatchIsAPlainRequest(): void
     {
-        $this->assertSame([['HELLO']], $this->translator()->translateBatch([['Hello']], 'en', 'ru'));
+        $this->assertSame([['HELLO']], self::patterns($this->translator()->translate(self::request([['Hello']], 'en', 'ru'))));
         $this->assertSame('Hello', $this->requests[0]['text']);
+    }
+
+    #[Test]
+    public function whatIsTranslatedBeforeGoogleRefusesIsKept(): void
+    {
+        $translator = $this->translator(static fn (string $text): array => match (true) {
+            str_contains($text, '{{_s') => ['broken'],
+            $text === 'a' => ['A'],
+            default => throw new RefusedException('too many requests'),
+        });
+
+        $result = $translator->translate(self::request([['a'], ['b'], ['c']], 'en', 'ru'));
+
+        $this->assertSame([['A']], self::patterns($result));
+        $this->assertSame([1, 2], array_keys($result->failures));
+        $this->assertCount(3, $this->requests, 'the joined texts, "a" and "b": "c" is not asked');
+
+        $this->expectException(RefusedException::class);
+        $translator->translate(self::request([['b'], ['c']], 'en', 'ru'));
+    }
+
+    #[Test]
+    public function languagesAreDetectedTextByText(): void
+    {
+        $result = $this->translator()->translate(self::request([['a'], ['b']], null, 'ru'));
+
+        $this->assertSame([['A'], ['B']], self::patterns($result));
+        $this->assertSame([null, null], array_column($this->requests, 'sourceLanguage'));
+        $this->assertCount(2, $this->requests);
     }
 
     /**

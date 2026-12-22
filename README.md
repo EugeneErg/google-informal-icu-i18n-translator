@@ -28,6 +28,8 @@ use EugeneErg\GoogleInformalIcuI18nTranslator\Client\Client;
 use EugeneErg\GoogleInformalIcuI18nTranslator\Client\PsrClient;
 use EugeneErg\GoogleInformalIcuI18nTranslator\GoogleInformalTranslator;
 use EugeneErg\ICUMessageFormatParser\Parser;
+use EugeneErg\IcuI18nTranslator\DataTransferObjects\SourceText;
+use EugeneErg\IcuI18nTranslator\DataTransferObjects\TranslationRequest;
 use EugeneErg\IcuI18nTranslator\DataTransferObjects\Variable;
 
 $google = new GoogleInformalTranslator(
@@ -37,12 +39,15 @@ $google = new GoogleInformalTranslator(
     maxBatchLength: 30000,       // optional, characters per batch request
 );
 
-$google->translate(['Hello, ', new Variable(0)], 'en', 'ru'); // ['Привет, ', Variable(0)]
+$text = new SourceText(['Hello, ', new Variable(0)]);
+$google->translate(new TranslationRequest([$text], toLocale: 'ru', fromLocale: 'en'))->translated[0]->pattern;
+// ['Привет, ', Variable(0)]
 ```
 
 Pass it to the translator as a provider (alone or inside a `ProviderChain`).
 
-`translateWithDetect()` lets Google detect the source language and returns it with the translation;
+Without `fromLocale` Google detects the source language and it is returned with the translation. When Google refuses
+midway (too many requests), what it translated is kept and the rest goes to the next provider.
 `canTranslate($to, $from)` says whether Google supports the languages. The list of languages is asked once and
 cached for a day in the PSR-16 cache (key `GoogleInformalTranslator:getSupportedLanguages`).
 
@@ -118,11 +123,18 @@ composer fix      # apply the code style
 composer coverage
 ```
 
+## Upgrading to 4.x
+
+For `eugene-erg/icu-i18n-translator` 5. Creating the provider stays as it is; called directly, it has one method for
+texts, `translate(TranslationRequest $request): TranslationResult`, instead of `translate()`, `translateBatch()` and
+`translateWithDetect()`.
+
 ## Supported versions
 
 | Version | Since | Bug fixes | Security fixes |
 |---|---|---|---|
-| 3.x — LTS | 2026-12-02 | until 4.0 | until 2028-12-02 |
+| 4.x — LTS | 2026-12-22 | until 5.0 | until 2028-12-22 |
+| 3.x | 2026-12-02 | — | until 2027-12-02 |
 | 2.x | 2026-11-30 | — | until 2027-06-02 |
 
 What the rows promise, and how to report a vulnerability: the [support policy](https://github.com/EugeneErg/.github/blob/main/SUPPORT.md) and the [security policy](https://github.com/EugeneErg/.github/blob/main/SECURITY.md).

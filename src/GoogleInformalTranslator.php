@@ -9,10 +9,14 @@ use EugeneErg\GoogleInformalIcuI18nTranslator\Client\Client;
 use EugeneErg\GoogleInformalIcuI18nTranslator\Client\ValueObjects\GoogleTranslateResponse;
 use EugeneErg\GoogleInformalIcuI18nTranslator\Client\ValueObjects\GoogleTranslateType;
 use EugeneErg\GoogleInformalIcuI18nTranslator\Client\ValueObjects\SupportedLanguagesResponse;
-use EugeneErg\IcuI18nTranslator\BatchTranslatorInterface;
+use EugeneErg\IcuI18nTranslator\DataTransferObjects\SourceText;
+use EugeneErg\IcuI18nTranslator\DataTransferObjects\TranslationRequest;
+use EugeneErg\IcuI18nTranslator\DataTransferObjects\TranslationResult;
 use EugeneErg\IcuI18nTranslator\DataTransferObjects\Variable;
+use EugeneErg\IcuI18nTranslator\TranslatorInterface;
 use EugeneErg\IcuI18nTranslator\ValueObjects\Translated;
 use EugeneErg\ICUMessageFormatParser\Parser;
+use Exception;
 use Locale;
 use MessageFormatter;
 use Psr\SimpleCache\CacheInterface;
@@ -24,7 +28,7 @@ use function sprintf;
 
 use const PREG_SPLIT_DELIM_CAPTURE;
 
-readonly class GoogleInformalTranslator implements BatchTranslatorInterface
+readonly class GoogleInformalTranslator implements TranslatorInterface
 {
     /**
      * Old ISO 639 codes Google may still use => current ones.
@@ -116,62 +120,35 @@ readonly class GoogleInformalTranslator implements BatchTranslatorInterface
     }
 
     /**
-     * @param array<string|Variable> $pattern
+     * Joins the texts into as few requests as the length limit allows. A request whose separators do not come back
+     * intact is repeated text by text. When Google refuses midway, what it translated is kept: the rest are
+     * failures and are not asked any more.
      *
-     * @return array<string|Variable>
+     * @throws Exception Google translated nothing
      */
-    public function translate(
-        array $pattern,
-        string $fromLocale,
-        string $toLocale,
-        string|null $context = null,
-    ): array {
-        $result = $this->client->single(
-            text: $this->patternToText($pattern),
-            targetLanguage: self::localeToLanguage($toLocale),
-            types: [GoogleTranslateType::Translation],
-            sourceLanguage: self::localeToLanguage($fromLocale),
-        );
+    public function translate(TranslationRequest $request): TranslationResult
+    {
+        $target = self::localeToLanguage($request->toLocale);
+        $source = $request->fromLocale === null ? null : self::localeToLanguage($request->fromLocale);
+        $texts = array_map(fn (SourceText $text): string => $this->patternToText($text->pattern), $request->texts);
+        $translated = [];
 
-        return $this->parseString(self::translatedText($result));
-    }
+        // a language is detected for a request as a whole, so for one text at a time
+        foreach ($source === null ? array_chunk($texts, 1, true) : $this->chunks($texts) as $chunk) {
+            try {
+                foreach ($this->translateChunk($chunk, $source, $target) as $index => $text) {
+                    $translated[$index] = $text;
+                }
+            } catch (Exception $exception) {
+                if ($translated === []) {
+                    throw $exception;
+                }
 
-    /**
-     * Joins the texts into as few requests as the length limit allows. A request whose
-     * separators do not come back intact is repeated text by text.
-     */
-    public function translateBatch(
-        array $patterns,
-        string $fromLocale,
-        string $toLocale,
-        string|null $context = null,
-    ): array {
-        $result = [];
-
-        foreach ($this->chunks($patterns) as $chunk) {
-            array_push($result, ...$this->translateChunk($chunk, $fromLocale, $toLocale, $context));
+                return new TranslationResult($translated, array_map(static fn (): Exception => $exception, array_diff_key($texts, $translated)));
+            }
         }
 
-        return $result;
-    }
-
-    public function translateWithDetect(
-        array $pattern,
-        string $toLocale,
-        string|null $context = null,
-    ): Translated {
-        $result = $this->client->single(
-            text: $this->patternToText($pattern),
-            targetLanguage: self::localeToLanguage($toLocale),
-            types: [GoogleTranslateType::Translation],
-        );
-        $detected = $result->detectedSourceLanguage ?? '';
-
-        return new Translated(
-            // Google answers "zh-CN", the translator works with ICU spellings ("zh_CN")
-            locale: $detected === '' ? '' : self::toLocale($detected),
-            pattern: $this->parseString(self::translatedText($result)),
-        );
+        return new TranslationResult($translated);
     }
 
     /**
@@ -198,18 +175,18 @@ readonly class GoogleInformalTranslator implements BatchTranslatorInterface
     }
 
     /**
-     * @param list<array<string|Variable>> $patterns
+     * @param array<int, string> $texts
      *
-     * @return list<list<array<string|Variable>>>
+     * @return list<array<int, string>>
      */
-    private function chunks(array $patterns): array
+    private function chunks(array $texts): array
     {
         $chunks = [];
         $chunk = [];
         $length = 0;
 
-        foreach ($patterns as $pattern) {
-            $size = mb_strlen($this->patternToText($pattern)) + 12;
+        foreach ($texts as $index => $text) {
+            $size = mb_strlen($text) + 12;
 
             if ($chunk !== [] && $length + $size > $this->maxBatchLength) {
                 $chunks[] = $chunk;
@@ -217,7 +194,7 @@ readonly class GoogleInformalTranslator implements BatchTranslatorInterface
                 $length = 0;
             }
 
-            $chunk[] = $pattern;
+            $chunk[$index] = $text;
             $length += $size;
         }
 
@@ -229,53 +206,61 @@ readonly class GoogleInformalTranslator implements BatchTranslatorInterface
     }
 
     /**
-     * @param list<array<string|Variable>> $chunk
+     * @param array<int, string> $texts
      *
-     * @return list<array<string|Variable>>
+     * @return iterable<int, Translated> as they come: those before a failure are translated
      */
-    private function translateChunk(array $chunk, string $fromLocale, string $toLocale, string|null $context): array
+    private function translateChunk(array $texts, string|null $source, string $target): iterable
     {
-        if (count($chunk) === 1) {
-            return [$this->translate($chunk[0], $fromLocale, $toLocale, $context)];
-        }
+        if (count($texts) > 1) {
+            $joined = '';
 
-        $texts = array_map($this->patternToText(...), $chunk);
-        $joined = '';
+            foreach (array_values($texts) as $position => $text) {
+                $joined .= ($position === 0 ? '' : sprintf(self::SEPARATOR, $position - 1)) . trim($text);
+            }
+
+            $parts = self::split(self::translatedText($this->ask($joined, $source, $target)), count($texts));
+
+            if ($parts !== null) {
+                foreach (array_keys($texts) as $position => $index) {
+                    // the joined request loses the spaces around each text; give them back
+                    preg_match('/\\A(\\s*).*?(\\s*)\\z/su', $texts[$index], $space);
+
+                    yield $index => new Translated($this->parseString(($space[1] ?? '') . trim($parts[$position]) . ($space[2] ?? '')));
+                }
+
+                return;
+            }
+        }
 
         foreach ($texts as $index => $text) {
-            $joined .= ($index === 0 ? '' : sprintf(self::SEPARATOR, $index - 1)) . trim($text);
-        }
+            $response = $this->ask($text, $source, $target);
+            $detected = $response->detectedSourceLanguage ?? '';
 
-        $response = $this->client->single(
-            text: $joined,
-            targetLanguage: self::localeToLanguage($toLocale),
+            yield $index => new Translated(
+                $this->parseString(self::translatedText($response)),
+                // Google answers "zh-CN", the translator works with ICU spellings ("zh_CN")
+                $detected === '' ? null : self::toLocale($detected),
+            );
+        }
+    }
+
+    private function ask(string $text, string|null $source, string $target): GoogleTranslateResponse
+    {
+        return $this->client->single(
+            text: $text,
+            targetLanguage: $target,
             types: [GoogleTranslateType::Translation],
-            sourceLanguage: self::localeToLanguage($fromLocale),
+            sourceLanguage: $source,
         );
-        $parts = self::split(self::translatedText($response), count($chunk));
-
-        if ($parts === null) {
-            // the separators were changed: fall back to one request per text
-            return array_map(fn (array $pattern): array => $this->translate($pattern, $fromLocale, $toLocale, $context), $chunk);
-        }
-
-        $result = [];
-
-        foreach ($parts as $index => $part) {
-            // the joined request loses the spaces around each text; give them back
-            preg_match('/\\A(\\s*).*?(\\s*)\\z/su', $texts[$index], $space);
-            $result[] = $this->parseString(($space[1] ?? '') . trim($part) . ($space[2] ?? ''));
-        }
-
-        return $result;
     }
 
     /**
-     * @return array<string|Variable>
+     * @return list<string|Variable>
      */
     private function parseString(string $text): array
     {
-        /** @var array<string|Variable> $result */
+        /** @var list<string|Variable> $result */
         $result = [];
         $parts = preg_split('{(\\{\\{_\\d+_\\}\\})}', $text, -1, PREG_SPLIT_DELIM_CAPTURE);
 
@@ -296,7 +281,7 @@ readonly class GoogleInformalTranslator implements BatchTranslatorInterface
     }
 
     /**
-     * @param array<string|Variable> $pattern
+     * @param list<string|Variable> $pattern
      */
     private function patternToText(array $pattern): string
     {
